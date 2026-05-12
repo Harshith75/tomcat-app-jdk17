@@ -1,0 +1,60 @@
+pipeline {
+    agent any
+
+    environment {
+        TOMCAT_USERNAME = 'admin'
+        TOMCAT_PASSWORD = 'password'
+        WAR_PATH        = 'simple-tomcat-app-1.0-SNAPSHOT.war'
+        TOMCAT_HOST     = '35.161.253.122'
+        TOMCAT_PORT     = '8080'
+        CONTEXT_NAME    = 'simple-tomcat-app-1.0-SNAPSHOT'
+    }
+
+    tools {
+        maven 'm3'
+        jdk 'jdk17'
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                cleanWs()
+                git branch: 'main', url: 'https://github.com/Harshith75/tomcat-app-jdk17.git'
+                sh 'mvn -Dmaven.test.failure.ignore=true clean package'
+            }
+        }
+
+        stage('Push to Tomcat') {
+            steps {
+                sh '''
+                    curl --user $TOMCAT_USERNAME:$TOMCAT_PASSWORD \
+                         --upload-file target/$WAR_PATH \
+                         "http://$TOMCAT_HOST:$TOMCAT_PORT/manager/text/deploy?path=/$CONTEXT_NAME&update=true"
+                '''
+            }
+        }
+
+        stage('Docker Build') {
+            when {
+                expression { false }
+            }
+            steps {
+                sh "docker build -t harshithdockerhub/newapp30:${BUILD_NUMBER} ."
+            }
+        }
+
+        stage('Push to DockerHub') {
+            when {
+                expression { false }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhubuandp',
+                                                 usernameVariable: 'U',
+                                                 passwordVariable: 'P')]) {
+                    sh 'echo $P | docker login -u $U --password-stdin'
+                    sh "docker push harshithdockerhub/newapp30:${BUILD_NUMBER}"
+                }
+            }
+        }
+    }
+}
